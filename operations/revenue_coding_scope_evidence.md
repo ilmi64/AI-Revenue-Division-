@@ -1,0 +1,45 @@
+# First coding review synthetic scope evidence
+
+Use this follow-on to the private intake packet only for a separately approved
+synthetic share. It verifies file bytes before an owner reviews the proposed
+scope. A file digest match neither verifies Git history nor approves delivery.
+
+1. Retain the exact intake SHA-256 separately from the intake and share.
+2. Create a scope declaration containing `schema_version: 1`,
+   `classification: AUTHORIZED_SYNTHETIC_FIXTURE`, and the identical
+   `company_id`, `request_reference`, `source_revision`, `files` and
+   `checks` from the intake. Put the exact declaration SHA-256 in the intake
+   as `scope_sha256` before retaining the intake's own SHA-256.
+3. Stage only the authorized synthetic sources in a named absolute local
+   share and provision a private output directory owned by the operator with
+   mode 0700. Run from `operations` in the network-denied environment:
+
+```sh
+python -m revenue_coding_scope_evidence /absolute/private/intake.json \
+  --scope /absolute/private/scope.json \
+  --expected-intake-sha256 'retained-exact-intake-digest' \
+  --synthetic-share /absolute/authorized/synthetic-share \
+  --output /absolute/private/scope-evidence.json
+```
+
+The verifier checks the intake and declaration before opening the share. It
+opens only declared relative files through the supplied share descriptor,
+rejects symlinks, hardlinks and nonregular files, and hashes at most 256 KiB
+per source. It does not scan for additional files or read a Git repository.
+The evidence records names, sizes and digests, with the declared revision and
+check labels explicitly unverified and unexecuted. It does not include
+source contents.
+
+The output is private and created exclusively with mode 0600. Standard
+output contains its SHA-256 only. Retain it under company authority. The
+owner still needs to verify the inbound authorization, data scope, source
+revision, worker/check plan and independent QA. Separate real delivery and
+billing approvals remain required. The receipt remains `HOLD` and grants
+no worker execution, contact, delivery, spend or billing. Verification
+covers bytes observed in this run. Storage custody and the actual state of
+the share after readback are separate checks.
+
+```sh
+python -m unittest -v test_revenue_coding_scope_evidence test_revenue_coding_review_packet
+python -m unittest discover -v
+```
