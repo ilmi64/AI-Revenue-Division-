@@ -20,3 +20,29 @@ Use the existing coding fixture end to end to rehearse these operator
 steps. Native worker commissioning, customer contact, customer data
 handling, live release and invoicing each need their own evidence and
 authority. [Existing internal review workflow](revenue_bundle_acceptance.md)
+
+## Prepare the exact private intake review
+
+Use the local metadata preflight before any worker, Paperclip, Ruflo
+or model dispatch. It runs without a provider account. Record
+`schema_version: 1`, `company_id: ai_revenue`, a private
+`request_reference`, `source_revision`, a signed-scope document's
+`scope_sha256`, one to eight relative `files` with each file's
+`path` and `sha256`, and one to eight plain `checks` labels. Supply
+a positive `quote_cad_cents` and zero `upfront_cost_cad_cents`.
+Keep this metadata and the originals in Revenue custody. The owner
+retains the exact intake digest through the independent review channel.
+
+```sh
+python operations/revenue_coding_review_packet.py "$private_intake" \
+  --expected-intake-sha256 "$owner_retained_digest" \
+  --output "$private_review_directory/first-coding-review.json"
+```
+
+The directory must belong to the operator and use mode 0700. The packet
+is written once with mode 0600. It carries a HOLD and contains private
+scope and price metadata. Keep it out of OCC. The preflight checks the
+input metadata against its retained digest. It leaves verification of
+inbound authority, source files, signed scope, approved check commands,
+worker identity, independent QA, delivery and billing to the existing
+owner workflow. A model outage has no bearing on this metadata step.
