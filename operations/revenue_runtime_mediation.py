@@ -11,11 +11,15 @@ from revenue_fixture_dispatch import (
     PROFILES, FixtureTicket, canonical, dispatch_fixture, validate_fixture_scope,
 )
 from revenue_task_evidence import EvidenceDecision, TaskEvidence, review_evidence
+from revenue_workforce_routing import (
+    RouteGrant, RouteHealth, RoutePin, RouteScope, select_offline_route,
+)
 from synthetic_delivery_rehearsal import _sha
 
 
 _MAX_WORKER_ATTEMPTS = 2
 _RETRYABLE = "offline_worker_evidence_unavailable"
+_FIXTURE_ADAPTER = RoutePin("fixed_local_fixture", _sha(b"known-answer-fixture-adapter-v1"))
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,17 @@ class FixtureMediation:
         ):
             raise VerificationBlocked("fixture_delegation_scope_mismatch")
         validate_fixture_scope(delegation.ticket, task)
+        ticket = delegation.ticket
+        scope = RouteScope(ticket.company_id, ticket.recipient_scope, task.task_id,
+                           ticket.role_id, ticket.data_classification, ticket.tool_allowlist)
+        # The closed synthetic registry uses a fixed clock and protocol identity.
+        # It cannot offer native routes or establish a production adapter grant.
+        route = select_offline_route(
+            scope, RouteGrant(scope, (_FIXTURE_ADAPTER,), 0, 1),
+            (RouteHealth(_FIXTURE_ADAPTER, scope, 0, "AVAILABLE", False, 0),), now_epoch=0,
+        )
+        if route.selected != _FIXTURE_ADAPTER or route.execution_authorized is not False:
+            raise VerificationBlocked("fixture_route_not_allowlisted")
         self._delegation = delegation
         self._task = task
         self._state = "delegated"
@@ -54,7 +69,7 @@ class FixtureMediation:
             "delegator_role": delegation.delegator_role,
             "worker_role": delegation.ticket.role_id,
             "reviewer_role": delegation.reviewer_role,
-            "runtime": delegation.runtime,
+            "runtime": route.selected.adapter_id,
         }]
 
     def _expect(self, expected: str) -> None:

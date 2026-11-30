@@ -133,3 +133,25 @@ See [the bounded CPU inference approval request](revenue_native_pilot_approval.m
 for the exact candidate setup and isolation criteria, and
 [fixed-scope coding review commissioning](revenue_fixed_scope_service_commissioning.md)
 for the first commercial operator workflow.
+
+## Company-scoped offline model routing
+
+The synthetic workforce exercises the common route selection contract
+through its existing fixture mediator. The company-local task grant
+names the exact task, company recipient, role, data classification,
+tools, expiry and priority-ordered adapter build pins. Health is fresh
+and independently supplied to the selector. Only an explicitly unavailable
+route can be skipped before dispatch. A stale, missing, unpinned, paid,
+networked or scope-changing candidate blocks routing. The result is a
+recommendation for the company gateway and carries no execution authority.
+A failure after dispatch may have side effects and must be reconciled
+before any further attempt. The synthetic fixture uses its closed broker
+and fixed test identity. No native credentials or provider adapters are used.
+
+| Layer | Commissioning requirement |
+| --- | --- |
+| Paperclip parent task and Ruflo bounded swarm | Independently resolve Paperclip source attestation quarantine and Ruflo published closure. Authenticate the company-specific parent task and revocation before mapping child roles. |
+| Claude swarms, Gemini and OpenHands | Review exact runtime builds, permissions and data flow separately. Require a qualified tenant sandbox and a route that cannot spend or require a subscription before opting in under this envelope. |
+| Qwen and Llama | Qualify the existing isolated Qwen CPU pilot and retain its separate approval. Evaluate and independently pin any later Llama adapter. A fallback must have a distinct approved build pin and the same task grant. |
+| AgentMemory and Langfuse | Demonstrate tenant isolation, no model-visible credentials, scoped retention and deletion, and sanitized private telemetry before enabling either. |
+| Local work and OCC | The provider-free fixture remains available as a synthetic test path. The company retains operator review, private route evidence and release authority. The hub receives redacted status only. |
