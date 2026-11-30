@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from html import escape
 
 from occ_company_visibility import AEVORA_COUNTS, COMMON_SUBSYSTEMS, COMPANY_SUBSYSTEMS
+from occ_decision_records import DECISION_STATUSES, project_decision_counts
 from occ_divisional_telemetry import COUNTER_FIELDS, DIVISIONS, RESOURCE_FIELDS, RESOURCE_STATUSES
 from occ_readonly import VALID_GATE, VALID_SUBSYSTEM
 
@@ -120,6 +121,23 @@ def _receipt_window_facts(value):
     ))
 
 
+def _decision_register(company, view):
+    if view.get("verified_witnessed_enrollment") is not True:
+        return ""
+    raw = _map(view.get("reported_divisional_telemetry")).get("decision_register")
+    if raw is None:
+        return ""
+    try:
+        data = project_decision_counts(raw, company)
+    except ValueError:
+        return ""
+    counts = data["status_counts"]
+    return "<h3>Reported executive decision records</h3>" + _facts((
+        ("Pending owner review", _count(data["pending_owner_review_count"])),
+        *((status.capitalize(), _count(counts[status])) for status in DECISION_STATUSES),
+    ))
+
+
 def _panel(company, heading, view):
     raw_input = view.get("input_status")
     status = raw_input if isinstance(raw_input, str) and raw_input in _INPUT_LABELS else "MISSING"
@@ -144,6 +162,7 @@ def _panel(company, heading, view):
                 (_RESOURCE_LABELS[key], _text(resources.get(key), RESOURCE_STATUSES))
                 for key in RESOURCE_FIELDS[company]
             )
+        content += _decision_register(company, view)
     if show_counts and (company == "trading_technology" or heading == "Snapshot"):
         subsystems = _map(view.get("reported_subsystem_statuses"))
         gates = _map(view.get("reported_gate_counts"))

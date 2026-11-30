@@ -325,3 +325,17 @@ scope, challenge and clock. It verifies the publisher proof before returning
 witness signing bytes. These helpers neither sign nor write to an authority.
 The existing enrollment verifier checks both signatures when the resulting
 proof is used to initialize synthetic custody.
+
+Company-local governance publishers can pass their M2-format decision history
+and scoped workstream records to `summarize_company_decisions`. The helper
+validates the existing pinned schema and company-local history and returns
+only status counts and pending owner review counts. Raw decision text, owner
+approval flags, evidence and workstream identifiers stay with the producer.
+Program-wide, shared-service and cross-company records are outside this
+projection.
+
+The signed divisional `decision_register` field is optional and requires
+independently retained witnessed enrollment. The mobile view labels accepted
+counts as publisher-reported. Missing, invalid or quarantined inputs expose
+no register counts. Decision records confer no authority, and pending owner
+review remains an informational count.

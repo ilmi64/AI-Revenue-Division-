@@ -13,13 +13,11 @@ import sqlite3
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from jsonschema import Draft202012Validator, FormatChecker
-
 from occ_company_visibility import _aevora_operations_view, _snapshot_view
 from occ_divisional_telemetry import split_divisional_report
 from occ_receipt_anchor import ReceiptAnchor, ReceiptCheckpoint, custody_digest
-from occ_readonly import MAX_FIXTURE_BYTES, _enforce_json_resource_limits, _strict_object
-from validate_m2_schema import EXPECTED_BLOB_SHAS, github_blob_sha1
+from occ_readonly import _enforce_json_resource_limits, _strict_object
+from validate_m2_schema import pinned_record_validator
 
 
 AUDIENCE = "daivora.occ/offline-fixtures"
@@ -380,17 +378,7 @@ def _trust_matches_company(trust, company_id, now):
 
 
 def _verify_m2_schema(payload):
-    relative = "schema/records.schema.json"
-    path = Path(__file__).resolve().parents[1] / relative
-    with path.open("rb") as file:
-        raw = file.read(MAX_FIXTURE_BYTES + 1)
-    if len(raw) > MAX_FIXTURE_BYTES or github_blob_sha1(raw) != EXPECTED_BLOB_SHAS[relative]:
-        raise ValueError("pinned M2 schema is unavailable")
-    schema = json.loads(raw)
-    snapshot_schema = {
-        "$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": "#/$defs/snapshot",
-    }
-    if not Draft202012Validator(snapshot_schema, format_checker=FormatChecker()).is_valid(payload):
+    if not pinned_record_validator("snapshot").is_valid(payload):
         raise ValueError("snapshot failed pinned M2 schema validation")
 
 
@@ -433,8 +421,11 @@ def _verify(wire, trust, company_id, now, *, expected_enrollment=None):
     telemetry = None
     if trust.divisional_telemetry:
         payload, telemetry = split_divisional_report(payload, company_id)
-        if "resource_qualification" in telemetry and expected_enrollment is None:
-            raise ValueError("resource qualification requires independently retained witnessed enrollment")
+        if (
+            expected_enrollment is None
+            and {"resource_qualification", "decision_register"}.intersection(telemetry)
+        ):
+            raise ValueError("executive telemetry requires independently retained witnessed enrollment")
     if company_id == "ai_revenue":
         view = _aevora_operations_view(payload)
         if claims["snapshot_id"] != f'aevora-operations-{claims["sequence"]}':

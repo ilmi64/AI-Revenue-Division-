@@ -20,7 +20,7 @@ from m2_envelope_semantics import (
     check_m2_envelope_semantics,
     check_snapshot_fixture_agreement,
 )
-from occ_readonly import assess_snapshot
+from occ_readonly import MAX_FIXTURE_BYTES, assess_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "schema" / "records.schema.json"
@@ -41,6 +41,19 @@ EXPECTED_BLOB_SHAS = {
 def github_blob_sha1(raw: bytes) -> str:
     header = b"blob " + str(len(raw)).encode("ascii") + b"\0"
     return hashlib.sha1(header + raw).hexdigest()
+
+
+def pinned_record_validator(record_type: str) -> Draft202012Validator:
+    """Use the same exact M2 schema pin for a local record projection."""
+    with SCHEMA_PATH.open("rb") as file:
+        raw = file.read(MAX_FIXTURE_BYTES + 1)
+    if len(raw) > MAX_FIXTURE_BYTES or github_blob_sha1(raw) != EXPECTED_BLOB_SHAS["schema/records.schema.json"]:
+        raise ValueError("pinned M2 schema is unavailable")
+    schema = json.loads(raw)
+    record_schema = {
+        "$schema": schema["$schema"], "$defs": schema["$defs"], "$ref": f"#/$defs/{record_type}",
+    }
+    return Draft202012Validator(record_schema, format_checker=FormatChecker())
 
 
 def strict_json_load(path: Path) -> tuple[Any, bytes]:

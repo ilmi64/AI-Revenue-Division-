@@ -1,6 +1,7 @@
 """Strict projection of company-published divisional counters for OCC."""
 
 from occ_company_visibility import COMMON_SUBSYSTEMS, COMPANY_SUBSYSTEMS
+from occ_decision_records import project_decision_counts
 
 
 COUNTER_FIELDS = ("open_incident_count", "pending_approval_count", "blocker_count")
@@ -34,7 +35,7 @@ def split_divisional_report(payload, company):
     if (
         not isinstance(report, dict) or not isinstance(telemetry, dict)
         or not {"company_totals", "divisions"} <= telemetry.keys()
-        or telemetry.keys() - {"company_totals", "divisions", "resource_qualification"}
+        or telemetry.keys() - {"company_totals", "divisions", "resource_qualification", "decision_register"}
         or not isinstance(telemetry["divisions"], dict)
         or set(telemetry["divisions"]).difference(DIVISIONS[company])
     ):
@@ -55,4 +56,6 @@ def split_divisional_report(payload, company):
         ):
             raise ValueError("signed resource qualification scope or status is invalid")
         scoped["resource_qualification"] = dict(resources)
+    if "decision_register" in telemetry:
+        scoped["decision_register"] = project_decision_counts(telemetry["decision_register"], company)
     return report, scoped
