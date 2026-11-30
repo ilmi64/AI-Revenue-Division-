@@ -317,3 +317,11 @@ in read-only mode. It returns only redacted verification status.
 This verifies local file protections and existing custody alignment. Distinct
 administrators, independent restore domains, protected external enrollment
 configuration, and production key ceremonies require operator evidence.
+
+`create_enrollment_request` packages the exact binding as a bounded canonical
+offline packet and returns the publisher signing bytes. The independently
+configured custodian uses `prepare_enrollment_witness` with its own expected
+scope, challenge and clock. It verifies the publisher proof before returning
+witness signing bytes. These helpers neither sign nor write to an authority.
+The existing enrollment verifier checks both signatures when the resulting
+proof is used to initialize synthetic custody.
