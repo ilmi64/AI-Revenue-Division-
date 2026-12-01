@@ -302,6 +302,27 @@ class ReceiptJournal:
                 # An uncertain advance leaves the feed suspended until exact repair.
                 self._advance_anchor(checkpoint, row)
 
+    def _read_accepted(self, claims, wire, *, trust, expected_enrollment):
+        """Verify the exact latest retained receipt without advancing either store."""
+        if expected_enrollment is None or claims["company_id"] != self.company_id:
+            raise ValueError("retained receipt requires company-isolated witnessed custody")
+        with closing(self._connect(read_only=True)) as db, db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            self._verify_local_scope(db, claims["company_id"])
+            checkpoint = self._verify_anchor(db, trust)
+            self._require_enrollment(checkpoint, expected_enrollment)
+            last = db.execute(
+                "SELECT publisher_id, key_id, sequence, snapshot_id, digest FROM receipt "
+                "WHERE company_id=? ORDER BY rowid DESC LIMIT 1",
+                (claims["company_id"],),
+            ).fetchone()
+            expected = (claims["publisher_id"], claims["key_id"], claims["sequence"],
+                        claims["snapshot_id"], sha256(wire).hexdigest())
+            if last != expected or self._read_checkpoint() != checkpoint:
+                raise ValueError("retained receipt is not the latest independently anchored report")
+
     def _pending_repair(self, db, claims, wire, trust, expected_enrollment):
         self._verify_local_scope(db, claims["company_id"])
         local, checkpoint = self._anchor_checkpoints(db, trust)
@@ -461,7 +482,35 @@ def build_authenticated_visibility(
     *, ai_revenue_wire=None, trading_wire=None, trust_by_company, journal=None,
     journal_by_company=None, now, include_receipt_window=False, witnessed_enrollment_pins=None,
 ):
-    """Verify scoped feeds, optionally requiring independently retained enrollment pins."""
+    """Authenticate and record newly received scoped reports."""
+    return _build_authenticated_visibility(
+        ai_revenue_wire=ai_revenue_wire, trading_wire=trading_wire, trust_by_company=trust_by_company,
+        journal=journal, journal_by_company=journal_by_company, now=now,
+        include_receipt_window=include_receipt_window, witnessed_enrollment_pins=witnessed_enrollment_pins,
+        retained=False,
+    )
+
+
+def read_accepted_visibility(
+    *, ai_revenue_wire=None, trading_wire=None, trust_by_company, journal_by_company,
+    witnessed_enrollment_pins, now, include_receipt_window=False,
+):
+    """Re-render retained exact wires under current trust, freshness and replay custody."""
+    if not isinstance(witnessed_enrollment_pins, Mapping):
+        raise ValueError("retained visibility requires independently retained enrollment pins")
+    return _build_authenticated_visibility(
+        ai_revenue_wire=ai_revenue_wire, trading_wire=trading_wire, trust_by_company=trust_by_company,
+        journal=None, journal_by_company=journal_by_company, now=now,
+        include_receipt_window=include_receipt_window, witnessed_enrollment_pins=witnessed_enrollment_pins,
+        retained=True,
+    )
+
+
+def _build_authenticated_visibility(
+    *, ai_revenue_wire=None, trading_wire=None, trust_by_company, journal=None,
+    journal_by_company=None, now, include_receipt_window=False, witnessed_enrollment_pins=None, retained,
+):
+    """Project scoped reports through an explicit fresh or retained receipt path."""
     _utc(now)
     if type(include_receipt_window) is not bool:
         raise ValueError("include_receipt_window must be boolean")
@@ -504,12 +553,17 @@ def build_authenticated_visibility(
                 receipt_journal.company_id != company_id or receipt_journal.anchor is None
             ):
                 raise ValueError("divisional telemetry requires company-anchored custody")
-            receipt_journal._accept(claims, wire, trust=trust, expected_enrollment=expected_enrollment)
+            if retained:
+                receipt_journal._read_accepted(claims, wire, trust=trust, expected_enrollment=expected_enrollment)
+            else:
+                receipt_journal._accept(claims, wire, trust=trust, expected_enrollment=expected_enrollment)
         except (InvalidSignature, ValueError, TypeError, KeyError, RecursionError, OverflowError, OSError, sqlite3.Error):
             companies[company_id] = {"input_status": "REJECTED", "authentication": "UNVERIFIED"}
             continue
         if expected_enrollment is not None and view["input_status"] != "QUARANTINED":
             view["verified_witnessed_enrollment"] = True
+            if retained:
+                view["verified_retained_receipt"] = True
         if include_receipt_window and view["input_status"] != "QUARANTINED":
             view["verified_receipt_window"] = {
                 "issued_at_utc": claims["issued_at"], "expires_at_utc": claims["expires_at"],

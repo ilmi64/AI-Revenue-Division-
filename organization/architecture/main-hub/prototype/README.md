@@ -339,3 +339,13 @@ independently retained witnessed enrollment. The mobile view labels accepted
 counts as publisher-reported. Missing, invalid or quarantined inputs expose
 no register counts. Decision records confer no authority, and pending owner
 review remains an informational count.
+
+For continuity when a publisher is unavailable, `read_accepted_visibility`
+can re-render caller-retained bytes of a previously accepted report. It uses
+the same current signature, scope and expiry checks as fresh intake. Supply
+the original independently retained enrollment pins and company-isolated
+journals. Only the exact newest receipt in an aligned journal can be shown.
+The path opens the receipt and authority read-only and does not recover,
+persist, accept, or advance a receipt. An expired, missing, quarantined or
+rolled-back report is unavailable without blocking its peer. No subscription
+or publisher connection is needed to display an eligible retained report.

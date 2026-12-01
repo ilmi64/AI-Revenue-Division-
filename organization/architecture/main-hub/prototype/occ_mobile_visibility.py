@@ -153,6 +153,8 @@ def _panel(company, heading, view):
     if verified:
         if view.get("verified_witnessed_enrollment") is True:
             content += _facts((("Journal custody", "Witnessed enrollment matched"),))
+            if view.get("verified_retained_receipt") is True:
+                content += _facts((("Report continuity", "Latest retained receipt matched"),))
         content += _receipt_window_facts(view.get("verified_receipt_window"))
     if telemetry:
         content += _divisional_counts(company, telemetry)
