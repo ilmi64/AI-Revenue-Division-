@@ -19,26 +19,28 @@ _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
-def _read_regular(path: Path) -> bytes:
+def _read_regular(path: Path, *, limit: int = _MAX_BYTES, owner_private: bool = False) -> bytes:
     fd = os.open(path, _FILE_FLAGS)
     with os.fdopen(fd, "rb", buffering=0) as source:
-        return _stable_read(source, _MAX_BYTES)
+        return _stable_read(source, limit, owner_private=owner_private)
 
 
 def _identity(file_stat):
     return (
         file_stat.st_dev, file_stat.st_ino, file_stat.st_size,
-        file_stat.st_mtime_ns, file_stat.st_ctime_ns, file_stat.st_nlink,
+        file_stat.st_mtime_ns, file_stat.st_ctime_ns, file_stat.st_nlink, file_stat.st_mode, file_stat.st_uid,
     )
 
 
-def _stable_read(source, limit: int) -> bytes:
+def _stable_read(source, limit: int, *, owner_private: bool = False) -> bytes:
     before = os.fstat(source.fileno())
     if (
         not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
         or not 0 <= before.st_size <= limit
     ):
         raise ValueError("verify only bounded regular files with no aliases")
+    if owner_private and (before.st_uid != os.getuid() or stat.S_IMODE(before.st_mode) != 0o600):
+        raise ValueError("sealed input must belong to the operator with mode 0600")
     payload = source.read(limit + 1)
     if len(payload) != before.st_size or _identity(os.fstat(source.fileno())) != _identity(before):
         raise ValueError("scoped file changed during read")
@@ -72,10 +74,7 @@ def _scoped_file(share_fd: int, relative_path: str, expected_digest: str) -> dic
     return {"path": relative_path, "sha256": digest, "size_bytes": len(payload)}, payload
 
 
-def _read_coding_scope(
-    intake: bytes, scope: bytes, *, expected_intake_sha256: str, synthetic_share: Path,
-):
-    """Return evidence and the same verified input bytes, with release denied."""
+def _prepare_scope(intake: bytes, scope: bytes, *, expected_intake_sha256: str):
     prepared = prepare_coding_review_packet(intake, expected_sha256=expected_intake_sha256)
     packet = json.loads(prepared)
     request = packet["intake"]
@@ -100,12 +99,13 @@ def _read_coding_scope(
     except (UnicodeError, RecursionError, json.JSONDecodeError) as error:
         raise ValueError("invalid scope declaration encoding") from error
 
-    with ExitStack() as stack:
-        share_fd = _open_named_directory(synthetic_share, stack)
-        verified = [_scoped_file(share_fd, item["path"], item["sha256"]) for item in request["files"]]
-    evidence = canonical({
+    return prepared, packet, request, expected["classification"]
+
+
+def _scope_evidence(prepared: bytes, packet: dict, request: dict, classification: str, verified) -> bytes:
+    return canonical({
         "schema": "aevora.first-coding-scope-evidence.v1",
-        "classification": expected["classification"],
+        "classification": classification,
         "company_id": request["company_id"],
         "audience": packet["audience"],
         "status": "HOLD",
@@ -125,7 +125,19 @@ def _read_coding_scope(
         "billing_authorized": False,
         "spending_authorized": False,
     }) + b"\n"
-    return evidence, verified
+
+
+def _read_coding_scope(
+    intake: bytes, scope: bytes, *, expected_intake_sha256: str, synthetic_share: Path,
+):
+    """Return evidence and the same verified input bytes, with release denied."""
+    prepared, packet, request, classification = _prepare_scope(
+        intake, scope, expected_intake_sha256=expected_intake_sha256,
+    )
+    with ExitStack() as stack:
+        share_fd = _open_named_directory(synthetic_share, stack)
+        verified = [_scoped_file(share_fd, item["path"], item["sha256"]) for item in request["files"]]
+    return _scope_evidence(prepared, packet, request, classification, verified), verified
 
 
 def verify_coding_scope(
@@ -145,6 +157,10 @@ def seal_coding_scope(
     evidence, verified = _read_coding_scope(
         intake, scope, expected_intake_sha256=expected_intake_sha256, synthetic_share=synthetic_share,
     )
+    return _sealed_bundle(evidence, verified)
+
+
+def _sealed_bundle(evidence: bytes, verified) -> bytes:
     bundle = BytesIO()
     with ZipFile(bundle, "w", compression=ZIP_STORED) as archive:
         members = [("scope-evidence.json", evidence)]

@@ -56,3 +56,42 @@ in this bundle avoids reopening a mutable share for later review.
 The bundle is company-private synthetic material. All embedded scope
 status and permissions remain on HOLD. This command does not execute
 files, validate an actual Git revision or approve a worker.
+
+## Recheck sealed inputs at private QA handoff
+
+Retain the exact sealed ZIP digest separately from the staged ZIP. Recheck it
+with the original intake, its separately retained digest, and its scope
+declaration before use:
+
+```sh
+python -m revenue_coding_scope_custody /absolute/private/sealed-inputs.zip \
+  --expected-bundle-sha256 "$retained_bundle_sha256" \
+  --intake /absolute/private/intake.json \
+  --expected-intake-sha256 "$retained_intake_sha256" \
+  --scope /absolute/private/scope.json \
+  --output /absolute/private/verified-custody.json
+```
+
+Verification requires an owner-only mode 0600 archive and checks both the
+bounded exact archive and intake first. It requires
+the closed list and order of stored members, exact scope evidence and source
+hashes, and byte equality with canonical private packaging. No file is
+extracted and the share is not reopened. Only private custody metadata is
+written, with mode 0600 and exclusive creation.
+
+To include the existing fixed synthetic coding-prompt QA in the same
+private handoff, also supply `--candidate /absolute/private/candidate.py`
+and `--expected-output-sha256 "$retained_candidate_sha256"`. The reviewer
+checks the fixed arithmetic grammar without executing the candidate.
+A candidate held by this fixed QA still produces a private HOLD handoff
+and exits 3. Custody or input refusal exits 2 without creating output.
+
+The combined handoff records two separately pinned checks. It does not
+prove the candidate was generated from the sealed input, authenticate the
+declared Git revision, or authorize execution. The overall record stays
+HOLD with delivery denied. Owner authorization and independent QA remain
+required for any further action.
+
+```sh
+python -m unittest -v test_revenue_coding_scope_custody test_revenue_coding_scope_evidence test_review_native_coding_pilot
+```
