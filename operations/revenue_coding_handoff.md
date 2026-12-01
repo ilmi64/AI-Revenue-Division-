@@ -1,0 +1,54 @@
+# Signed first-coding review handoff
+
+This is a private follow-on to the sealed-input custody check and existing
+fixed-prompt arithmetic QA. It executes no code from the candidate or the
+sealed share and does not dispatch a worker. A recorded handoff remains
+`HOLD`, with release denied.
+
+For the synthetic workflow, prepare `CodingHandoffInputs` from the exact
+sealed archive, intake, scope and candidate bytes. Retain the approved
+archive, intake and output SHA-256 values independently. The existing
+verifiers recheck these bytes from the inputs. A failed fixed-prompt QA
+cannot become a signed custody record.
+
+`handoff_claim(inputs)` identifies the exact AI Revenue request and
+owner-review audience. It binds the intake, scope, sealed archive,
+candidate and complete canonical private handoff digests. Under separately
+administered company trust, the product-delivery reviewer
+(`ar_product_delivery`) and independent engineering reviewer
+(`ar_engineering_reviewer`) sign `handoff_payload(...)` for their distinct
+roles and keys. Both signatures cover the same scope, nonce, trust epoch
+and short validity window.
+
+Provision a private SQLite file from `revenue_coding_handoff.sql` in a
+separate directory owned by the operator with mode 0700. The single-link
+regular SQLite file must be owned by that operator and use mode 0600.
+Bootstrap `CodingHandoffStore(database=..., authority=..., clock=...)`
+with independent current company trust and a trusted local clock. The
+`record(inputs, authorization)` transaction checks active Ed25519 roles,
+rejects a shared principal or key, rechecks current trust and expiry, and
+persists one record per request and unique nonce. The stored record
+includes the reviewed metadata, payloads and signatures, without candidate
+or sealed source bytes.
+
+`private_record(request_reference)` reads stored private evidence and its
+digest. It is a historical check. It does not reissue an approval, validate
+current revocation or prove independent production custody. The SQLite
+fixture assumes a trusted local operator and host. Stale or rolled-back
+authority and system-wide rollback need independently administered
+controls. Keep all handoff records out of OCC.
+
+The exact fixed-prompt QA and archive evidence are separately pinned. The
+record does not establish input-to-output lineage, a genuine Git revision,
+native execution, an actual customer's authority, or permission to run any
+worker. External delivery, contact, billing and spend remain denied.
+Production needs real owner scope approval, independent authenticated role
+provisioning and durable external custody before any approved action.
+
+From `operations` in the network-denied environment, use the existing
+Ed25519 backend and synthetic test keys only:
+
+```sh
+python -m unittest -v test_revenue_coding_handoff test_revenue_coding_scope_custody test_review_native_coding_pilot
+python -m unittest discover -v
+```

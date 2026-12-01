@@ -82,6 +82,26 @@ def verify_sealed_inputs(
     }) + b"\n"
 
 
+def _private_qa_handoff(custody: bytes, candidate: bytes, *, expected_output_sha256: str) -> bytes:
+    qa = review_pilot_output(candidate, expected_output_sha256=expected_output_sha256)
+    return canonical({
+        "schema": "aevora.first-coding-private-qa-handoff.v1",
+        "company_id": "ai_revenue",
+        "audience": "internal_owner_review_only",
+        "status": "HOLD",
+        "sealed_input_custody": json.loads(custody),
+        "fixed_prompt_qa": json.loads(qa),
+        "input_to_output_lineage_verified": False,
+        "native_execution_verified": False,
+        "worker_execution_authorized": False,
+        "customer_contact_authorized": False,
+        "spending_authorized": False,
+        "delivery_authorized": False,
+        "billing_authorized": False,
+        "release_authorized": False,
+    }) + b"\n"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
@@ -104,27 +124,11 @@ def main() -> None:
         )
         qa_held = False
         if args.candidate is not None:
-            qa = json.loads(review_pilot_output(
-                _read_regular(args.candidate, limit=_MAX_CANDIDATE_BYTES),
+            custody = _private_qa_handoff(
+                custody, _read_regular(args.candidate, limit=_MAX_CANDIDATE_BYTES),
                 expected_output_sha256=args.expected_output_sha256,
-            ))
-            qa_held = qa["status"] == "HOLD"
-            custody = canonical({
-                "schema": "aevora.first-coding-private-qa-handoff.v1",
-                "company_id": "ai_revenue",
-                "audience": "internal_owner_review_only",
-                "status": "HOLD",
-                "sealed_input_custody": json.loads(custody),
-                "fixed_prompt_qa": qa,
-                "input_to_output_lineage_verified": False,
-                "native_execution_verified": False,
-                "worker_execution_authorized": False,
-                "customer_contact_authorized": False,
-                "spending_authorized": False,
-                "delivery_authorized": False,
-                "billing_authorized": False,
-                "release_authorized": False,
-            }) + b"\n"
+            )
+            qa_held = json.loads(custody)["fixed_prompt_qa"]["status"] == "HOLD"
         _write_owner_private(args.output, custody)
     except (OSError, ValueError) as error:
         parser.exit(2, f"First coding custody refused: {error}\n")
