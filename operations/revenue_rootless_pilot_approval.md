@@ -127,3 +127,26 @@ The first fixed-scope coding review still needs verified inbound
 authority, exact written scope, reproducible permitted checks and
 independent acceptance of the exact deliverable. Commercial release and
 billing remain separate owner decisions. [Service commissioning](revenue_fixed_scope_service_commissioning.md)
+
+## Grade the exact synthetic coding output locally
+
+Keep the original stdout and have the independent reviewer retain its
+SHA-256 alongside the run's separate host, process, and approval evidence.
+Run the fixture-specific QA command in a private Revenue directory.
+
+```sh
+python operations/review_native_coding_pilot.py "$pinned_stdout" \
+  --expected-output-sha256 "$retained_stdout_sha256" \
+  --output "$private_evidence_parent/coding-qa.json"
+```
+
+It parses one Python `add` function in a restricted arithmetic grammar.
+Seven fixed input pairs exercise signs, zero and a large integer. The
+checker interprets only integer addition and subtraction for the fixed
+cases, without loading or executing the candidate source. The QA report
+retains the prompt and output digests and individual check outcomes.
+The command returns 2 for mismatched or invalid evidence input and 3 for
+a candidate that fails QA. Successful QA enters independent review while
+the company commissioning gate remains on HOLD. Verify actual runtime
+provenance separately. Do not grant the worker shell, network, tools,
+customer data, or authority based on this passive check.
