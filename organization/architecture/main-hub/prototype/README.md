@@ -349,3 +349,12 @@ The path opens the receipt and authority read-only and does not recover,
 persist, accept, or advance a receipt. An expired, missing, quarantined or
 rolled-back report is unavailable without blocking its peer. No subscription
 or publisher connection is needed to display an eligible retained report.
+
+`read_retained_report_files` supports a read-only operator handoff from
+explicit company-scoped local paths and expected file owner UIDs. Each file
+and its immediate directory must be owner-private. Aliases, untrusted paths,
+and files above the signed wire limit are rejected before projection. The
+same current signature, enrollment, latest exact-receipt and scope checks
+still apply. Missing files do not get created, and neither file paths nor
+signed bytes appear in the report. Operator retention and protection of
+these files remain outside this reader.
