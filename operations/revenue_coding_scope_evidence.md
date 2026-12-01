@@ -43,3 +43,16 @@ the share after readback are separate checks.
 python -m unittest -v test_revenue_coding_scope_evidence test_revenue_coding_review_packet
 python -m unittest discover -v
 ```
+
+### Retain exact verified input bytes
+
+Add `--sealed-input-zip` and choose a fresh private `--output` path to
+retain the same bytes the verifier hashed. The ZIP contains the original
+`scope-evidence.json` and only the pinned members under `inputs/`.
+It is written once with mode 0600. Independently retain its emitted
+SHA-256 and verify that digest before reuse. Keeping the verified bytes
+in this bundle avoids reopening a mutable share for later review.
+
+The bundle is company-private synthetic material. All embedded scope
+status and permissions remain on HOLD. This command does not execute
+files, validate an actual Git revision or approve a worker.

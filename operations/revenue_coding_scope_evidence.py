@@ -3,10 +3,12 @@
 import argparse
 from contextlib import ExitStack
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import stat
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 from revenue_coding_review_packet import _MAX_BYTES, _unique_keys, _write_owner_private, prepare_coding_review_packet
 from revenue_fixture_dispatch import canonical
@@ -67,13 +69,13 @@ def _scoped_file(share_fd: int, relative_path: str, expected_digest: str) -> dic
     digest = hashlib.sha256(payload).hexdigest()
     if digest != expected_digest:
         raise ValueError("scoped file digest mismatch")
-    return {"path": relative_path, "sha256": digest, "size_bytes": len(payload)}
+    return {"path": relative_path, "sha256": digest, "size_bytes": len(payload)}, payload
 
 
-def verify_coding_scope(
+def _read_coding_scope(
     intake: bytes, scope: bytes, *, expected_intake_sha256: str, synthetic_share: Path,
-) -> bytes:
-    """Bind exact retained intake and scope to named file bytes, with release denied."""
+):
+    """Return evidence and the same verified input bytes, with release denied."""
     prepared = prepare_coding_review_packet(intake, expected_sha256=expected_intake_sha256)
     packet = json.loads(prepared)
     request = packet["intake"]
@@ -101,7 +103,7 @@ def verify_coding_scope(
     with ExitStack() as stack:
         share_fd = _open_named_directory(synthetic_share, stack)
         verified = [_scoped_file(share_fd, item["path"], item["sha256"]) for item in request["files"]]
-    return canonical({
+    evidence = canonical({
         "schema": "aevora.first-coding-scope-evidence.v1",
         "classification": expected["classification"],
         "company_id": request["company_id"],
@@ -114,7 +116,7 @@ def verify_coding_scope(
         "declared_source_revision": request["source_revision"],
         "vcs_revision_verified": False,
         "scoped_file_digests_verified": True,
-        "files": verified,
+        "files": [record for record, _ in verified],
         "checks": list(request["checks"]),
         "checks_executed": False,
         "worker_execution_authorized": False,
@@ -123,6 +125,36 @@ def verify_coding_scope(
         "billing_authorized": False,
         "spending_authorized": False,
     }) + b"\n"
+    return evidence, verified
+
+
+def verify_coding_scope(
+    intake: bytes, scope: bytes, *, expected_intake_sha256: str, synthetic_share: Path,
+) -> bytes:
+    """Bind exact retained intake and scope to named file bytes, with release denied."""
+    evidence, _ = _read_coding_scope(
+        intake, scope, expected_intake_sha256=expected_intake_sha256, synthetic_share=synthetic_share,
+    )
+    return evidence
+
+
+def seal_coding_scope(
+    intake: bytes, scope: bytes, *, expected_intake_sha256: str, synthetic_share: Path,
+) -> bytes:
+    """Package the checked bytes without opening the scope or input files again."""
+    evidence, verified = _read_coding_scope(
+        intake, scope, expected_intake_sha256=expected_intake_sha256, synthetic_share=synthetic_share,
+    )
+    bundle = BytesIO()
+    with ZipFile(bundle, "w", compression=ZIP_STORED) as archive:
+        members = [("scope-evidence.json", evidence)]
+        members.extend((f"inputs/{record['path']}", payload) for record, payload in verified)
+        for name, content in members:
+            entry = ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100600 << 16
+            archive.writestr(entry, content)
+    return bundle.getvalue()
 
 
 def main() -> None:
@@ -132,9 +164,12 @@ def main() -> None:
     parser.add_argument("--expected-intake-sha256", required=True)
     parser.add_argument("--synthetic-share", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--sealed-input-zip", action="store_true",
+                        help="Write a private ZIP with the validated evidence and named bytes")
     args = parser.parse_args()
     try:
-        evidence = verify_coding_scope(
+        prepare = seal_coding_scope if args.sealed_input_zip else verify_coding_scope
+        evidence = prepare(
             _read_regular(args.intake), _read_regular(args.scope),
             expected_intake_sha256=args.expected_intake_sha256, synthetic_share=args.synthetic_share,
         )

@@ -1,6 +1,7 @@
 """First-coding scope evidence tests use only isolated, invented share bytes."""
 
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -10,8 +11,9 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
-from revenue_coding_scope_evidence import _FILE_LIMIT, verify_coding_scope
+from revenue_coding_scope_evidence import _FILE_LIMIT, seal_coding_scope, verify_coding_scope
 from revenue_fixture_dispatch import canonical
 import test_revenue_coding_review_packet as packet_fixtures
 
@@ -127,6 +129,44 @@ class CodingScopeEvidenceTests(unittest.TestCase):
         self.path.unlink()
         with self.assertRaises(FileNotFoundError):
             self.verify()
+
+    def test_seal_keeps_exact_reviewed_bytes_after_source_changes(self):
+        ignored = self.share / "unlisted.txt"
+        ignored.write_text("out-of-scope", encoding="utf-8")
+        intake, scope, pin = self.inputs()
+        options = {"expected_intake_sha256": pin, "synthetic_share": self.share}
+        sealed = seal_coding_scope(intake, scope, **options)
+        self.assertEqual(seal_coding_scope(intake, scope, **options), sealed)
+        self.path.write_bytes(b"replacement after seal")
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            seal_coding_scope(intake, scope, **options)
+        with ZipFile(BytesIO(sealed)) as archive:
+            self.assertEqual(archive.namelist(), ["scope-evidence.json", "inputs/billing/invoice.py"])
+            payload = archive.read("inputs/billing/invoice.py")
+            evidence = json.loads(archive.read("scope-evidence.json"))
+            self.assertEqual(payload, self.source)
+            self.assertEqual(sha(payload), evidence["files"][0]["sha256"])
+            self.assertFalse(evidence["worker_execution_authorized"])
+            self.assertFalse(evidence["delivery_authorized"])
+
+    def test_seal_cli_has_private_output_and_refuses_overwrite(self):
+        intake, scope, pin = self.inputs()
+        intake_path = self.root / "intake.json"
+        scope_path = self.root / "scope.json"
+        output_path = self.root / "sealed-input.zip"
+        intake_path.write_bytes(intake)
+        scope_path.write_bytes(scope)
+        command = [
+            sys.executable, "-m", "revenue_coding_scope_evidence", str(intake_path),
+            "--scope", str(scope_path), "--expected-intake-sha256", pin, "--synthetic-share", str(self.share),
+            "--output", str(output_path), "--sealed-input-zip",
+        ]
+        run = subprocess.run(command, check=True, capture_output=True, timeout=10)
+        self.assertEqual(run.stdout.decode().strip(), sha(output_path.read_bytes()))
+        self.assertEqual(stat.S_IMODE(output_path.stat().st_mode), 0o600)
+        repeated = subprocess.run(command, capture_output=True, timeout=10)
+        self.assertEqual(repeated.returncode, 2)
+        self.assertEqual(sha(output_path.read_bytes()), run.stdout.decode().strip())
 
     def test_cli_writes_only_private_evidence_and_never_runs_share(self):
         intake, scope, pin = self.inputs()
