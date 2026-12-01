@@ -358,3 +358,14 @@ same current signature, enrollment, latest exact-receipt and scope checks
 still apply. Missing files do not get created, and neither file paths nor
 signed bytes appear in the report. Operator retention and protection of
 these files remain outside this reader.
+
+To stage approved fixture bytes locally, use `stage_retained_report_file`
+with an explicit company, owner UID, destination, exact wire and the existing
+company trust, journal and independently retained enrollment pin. The helper
+first verifies the newest eligible retained receipt without accepting a new
+one. It then stages a mode-0600 file once at a protected destination and
+never overwrites an existing path. It returns no report or action authority.
+The reader independently rechecks freshness and latest receipt, including
+after a later accepted report supersedes the staged file. A staging error
+after filesystem publication requires a fresh readback of the exact path;
+no replacement or automatic cleanup of an existing destination occurs.

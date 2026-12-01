@@ -16,7 +16,7 @@ def _file_state(info):
     return _identity(info), info.st_mode, info.st_uid, info.st_nlink, info.st_size, info.st_ctime_ns
 
 
-def _private_state(path, expected_uid):
+def private_target_directory(path, expected_uid):
     if type(expected_uid) is not int or expected_uid < 0:
         raise ValueError("custody owner UID must be explicitly configured")
     path = Path(path).absolute()
@@ -33,14 +33,20 @@ def _private_state(path, expected_uid):
         ):
             raise ValueError("custody path traverses a shared or untrusted directory")
     parent = path.parent.lstat()
+    if not S_ISDIR(parent.st_mode) or parent.st_uid != expected_uid or parent.st_mode & 0o077:
+        raise ValueError("custody path's directory must be owner-private and unaliased")
+    return path, _file_state(parent)
+
+
+def _private_state(path, expected_uid):
+    path, parent_state = private_target_directory(path, expected_uid)
     item = path.lstat()
     if (
-        not S_ISDIR(parent.st_mode) or parent.st_uid != expected_uid or parent.st_mode & 0o077
-        or not S_ISREG(item.st_mode) or item.st_uid != expected_uid
+        not S_ISREG(item.st_mode) or item.st_uid != expected_uid
         or item.st_mode & 0o077 or item.st_nlink != 1
     ):
-        raise ValueError("custody file and its directory must be owner-private and unaliased")
-    return path, (_file_state(parent), _file_state(item))
+        raise ValueError("custody file must be owner-private and unaliased")
+    return path, (parent_state, _file_state(item))
 
 
 def read_protected_bytes(path, expected_uid, *, maximum_bytes):
