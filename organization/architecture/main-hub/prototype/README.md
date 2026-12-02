@@ -369,3 +369,32 @@ The reader independently rechecks freshness and latest receipt, including
 after a later accepted report supersedes the staged file. A staging error
 after filesystem publication requires a fresh readback of the exact path;
 no replacement or automatic cleanup of an existing destination occurs.
+
+### Open a retained report in the executive dashboard
+
+Use the local read-only entry point with operator-provisioned private
+profiles and previously staged company files:
+
+```sh
+python occ_retained_dashboard.py --aevora-profile /private/aevora/review.json \
+  --trading-profile /private/trading/review.json --format mobile-html
+```
+
+Either profile may be used independently. The optional `--format json`
+prints the same redacted projection. Each profile is an OS-owner-private
+JSON file in a private directory. Include `company_id` (`ai_revenue` or
+`trading_technology`), absolute `wire_path`, `journal_path` and
+`authority_path`, `owner_uids` mapping `wire`, `journal` and `authority` to
+the approved OS owner IDs, public `custodian_public_key` as lowercase hex,
+`enrollment_pin` from independently retained custody, and a `publisher`
+object. Publisher fields are `publisher_id`, `key_id`, public `public_key`
+(lowercase hex), `source_revision`, and UTC `valid_from` and `valid_until`.
+Optional existing trust fields are `revoked`, `payload_source_revision`
+and `divisional_telemetry`. Keep private keys out of every profile.
+
+The reader checks the protected custody locations and uses the current UTC
+clock to validate the latest exact still-eligible receipt. An invalid
+profile affects only that company card. No files or receipts are created,
+and report output never includes the profile, paths, enrollment pins, keys,
+or raw signed wire. Operator provisioning and any production commissioning
+remain separate.
