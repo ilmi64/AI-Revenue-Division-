@@ -8,10 +8,12 @@ from pathlib import Path
 import re
 import sqlite3
 
+from occ_decision_records import project_decision_counts
+from occ_divisional_telemetry import RESOURCE_STATUSES
 from occ_durable_receipt_anchor import DurableReceiptAnchor
 from occ_mobile_visibility import render_mobile_visibility
 from occ_protected_custody import preflight_protected_custody, read_protected_bytes
-from occ_readonly import _strict_object
+from occ_readonly import VALID_SUBSYSTEM, _strict_object
 from occ_retained_report_files import read_retained_report_files
 from occ_signed_visibility import PublisherTrust, ReceiptJournal
 
@@ -92,11 +94,63 @@ def review_retained_dashboard(*, aevora_profile=None, trading_profile=None, now=
     return report
 
 
+
+def _mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _reported_status(value, allowed):
+    return value if isinstance(value, str) and value in allowed else "UNKNOWN"
+
+
+def project_governance_review(report):
+    """Build a minimal council follow-up from the in-process retained projection."""
+    if (
+        not isinstance(report, dict) or report.get("mode") != "offline_read_only"
+        or report.get("operational_claim") is not False
+        or set(_mapping(report.get("companies"))) != set(_COMPANIES)
+    ):
+        raise ValueError("review requires a company-scoped read-only dashboard projection")
+
+    review = {}
+    for company in _COMPANIES:
+        current = _mapping(report["companies"][company])
+        entry = {"retained_report": "UNAVAILABLE", "council_review": {"state": "NOT_REPORTED"},
+                 "workforce_subsystem": "UNKNOWN", "recovery_subsystem": "UNKNOWN"}
+        review[company] = entry
+        if (
+            current.get("input_status") not in ("UNVERIFIED", "UNVERIFIED_UNTIMED")
+            or current.get("authentication") != "AUTHENTICATED_OFFLINE"
+            or current.get("verified_retained_receipt") is not True
+            or current.get("verified_witnessed_enrollment") is not True
+        ):
+            continue
+        entry["retained_report"] = "VERIFIED"
+        subsystems = _mapping(current.get("reported_subsystem_statuses"))
+        entry["workforce_subsystem"] = _reported_status(subsystems.get("ai_workforce"), VALID_SUBSYSTEM)
+        entry["recovery_subsystem"] = _reported_status(subsystems.get("recovery"), VALID_SUBSYSTEM)
+        telemetry = _mapping(current.get("reported_divisional_telemetry"))
+        if company == "ai_revenue":
+            resources = _mapping(telemetry.get("resource_qualification"))
+            entry["workforce_resource_qualification"] = _reported_status(
+                resources.get("native_workforce"), RESOURCE_STATUSES,
+            )
+        try:
+            records = project_decision_counts(telemetry.get("decision_register"), company)
+        except ValueError:
+            continue
+        pending = records["pending_owner_review_count"]
+        entry["council_review"] = {
+            "state": "PENDING_OWNER_REVIEW" if pending else "NONE_REPORTED",
+            "pending_owner_review_count": pending,
+        }
+    return {"mode": "offline_read_only", "operational_claim": False, "companies": review}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--aevora-profile", type=Path)
     parser.add_argument("--trading-profile", type=Path)
-    parser.add_argument("--format", choices=("json", "mobile-html"), default="mobile-html")
+    parser.add_argument("--format", choices=("json", "mobile-html", "review-json"), default="mobile-html")
     args = parser.parse_args()
     if args.aevora_profile is None and args.trading_profile is None:
         parser.error("supply at least one company profile")
@@ -106,6 +160,8 @@ def main():
     if args.format == "mobile-html":
         print(render_mobile_visibility(report, assessed_at=now))
     else:
+        if args.format == "review-json":
+            report = project_governance_review(report)
         print(json.dumps(report, indent=2, sort_keys=True))
 
 

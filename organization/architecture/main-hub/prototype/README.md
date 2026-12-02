@@ -398,3 +398,10 @@ profile affects only that company card. No files or receipts are created,
 and report output never includes the profile, paths, enrollment pins, keys,
 or raw signed wire. Operator provisioning and any production commissioning
 remain separate.
+
+Use `--format review-json` for a compact company-by-company council follow-up
+from the same protected retained-report path. It distinguishes reported
+pending owner review, reported zero and unavailable decision data. It also
+shows only the existing allowlisted workforce and recovery reporting fields.
+It does not assign a reviewer, infer approval or staffing, or change the
+original mobile and JSON dashboard views.

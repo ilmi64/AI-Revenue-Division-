@@ -106,3 +106,15 @@ class RetainedDashboardTests(unittest.TestCase):
         self.files[AI].chmod(0o640)
         self.assertEqual(self.review()["companies"][AI]["input_status"], "REJECTED")
         self.assertTrue(self.review()["companies"][TRADING]["verified_retained_receipt"])
+
+    def test_cli_review_json_omits_unreported_council_data_and_private_configuration(self):
+        options = ["occ_retained_dashboard", "--aevora-profile", str(self.files[AI]), "--format", "review-json"]
+        with patch("sys.argv", options), patch("occ_retained_dashboard.datetime", FixedClock):
+            with redirect_stdout(StringIO()) as output:
+                main()
+        raw = output.getvalue()
+        report = json.loads(raw)
+        self.assertEqual(report["companies"][AI]["retained_report"], "VERIFIED")
+        self.assertEqual(report["companies"][AI]["council_review"], {"state": "NOT_REPORTED"})
+        self.assertEqual(report["companies"][TRADING]["retained_report"], "UNAVAILABLE")
+        self.assertNotIn("private-", raw)
