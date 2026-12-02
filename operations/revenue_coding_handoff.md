@@ -100,3 +100,13 @@ decisions. It stays on HOLD. The receipt attests to historical review and
 the checklist does not recheck live signer status or establish execution
 lineage. Worker execution, customer contact, delivery, billing, spending
 and release remain denied. Keep this checklist in Revenue custody.
+
+The v2 checklist includes the exact candidate and sealed archive digests,
+member count, synthetic fixture classification, and observed static QA
+checks for the fixed prompt. This lets the owner review what was observed
+separately from the proposed commercial checks, which remain unexecuted.
+The workforce route envelope signs the company-local child task, role,
+tools, validity window and route observation. Binding an approved
+commercial scope and exact sealed input digest to a qualified-worker
+grant remains a pending decision. Treat a ready route and the private
+checklist as separate evidence until that binding exists.

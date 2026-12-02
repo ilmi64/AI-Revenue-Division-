@@ -98,8 +98,11 @@ def build_owner_checklist(
         if isinstance(exc, VerificationBlocked):
             raise
         raise VerificationBlocked("coding_owner_checklist_inputs_invalid") from exc
+    validated_handoff = json.loads(handoff)
+    custody = validated_handoff["sealed_input_custody"]
+    fixture_qa = validated_handoff["fixed_prompt_qa"]
     return canonical({
-        "schema": "aevora.first-coding-private-owner-checklist.v1",
+        "schema": "aevora.first-coding-private-owner-checklist.v2",
         "company_id": "ai_revenue",
         "audience": "internal_owner_review_only",
         "status": "HOLD",
@@ -111,11 +114,23 @@ def build_owner_checklist(
         "declared_source_revision": intake["source_revision"],
         "scoped_files": intake["files"],
         "proposed_check_labels": intake["checks"],
+        "technical_evidence": {
+            "input_classification": custody["classification"],
+            "sealed_input_sha256": custody["bundle_sha256"],
+            "sealed_member_count": custody["verified_member_count"],
+            "candidate_sha256": fixture_qa["output_sha256"],
+            "fixture_prompt_sha256": fixture_qa["prompt_sha256"],
+            "fixture_static_checks": fixture_qa["checks"],
+            "candidate_executed": fixture_qa["candidate_executed"],
+            "commercial_checks_executed": custody["checks_executed"],
+            "vcs_revision_verified": custody["vcs_revision_verified"],
+        },
         "proposed_quote_cad_cents": intake["quote_cad_cents"],
         "upfront_cost_cad_cents": intake["upfront_cost_cad_cents"],
         "pending_owner_decisions": {
             "verify_inbound_identity_and_signed_scope": "PENDING",
             "verify_vcs_revision_and_input_custody": "PENDING",
+            "bind_approved_commercial_scope_to_worker_grant": "PENDING",
             "approve_worker_and_exact_checks": "NOT_GRANTED",
             "confirm_scope_price_and_acceptance_criteria": "NOT_GRANTED",
             "review_independent_artifact_qa": "PENDING",
