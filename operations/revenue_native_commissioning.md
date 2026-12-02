@@ -155,3 +155,26 @@ and fixed test identity. No native credentials or provider adapters are used.
 | Qwen and Llama | Qualify the existing isolated Qwen CPU pilot and retain its separate approval. Evaluate and independently pin any later Llama adapter. A fallback must have a distinct approved build pin and the same task grant. |
 | AgentMemory and Langfuse | Demonstrate tenant isolation, no model-visible credentials, scoped retention and deletion, and sanitized private telemetry before enabling either. |
 | Local work and OCC | The provider-free fixture remains available as a synthetic test path. The company retains operator review, private route evidence and release authority. The hub receives redacted status only. |
+
+Use the local route-plan command to review one named task against exact
+retained grant and health metadata before dispatch. The private JSON has
+schema `aevora.offline-workforce-route-input.v1`, a `scope` containing
+the company, recipient, task, role, classification and allowed tools,
+a `grant` containing priority-ordered build pins and validity times, and
+a `health` list. The grant and each observation include the exact
+canonical scope SHA-256. Each observation binds one build's status,
+timestamp, network setting and zero incremental cost. Keep the expected
+input digest independently retained and all payloads company-private.
+
+```sh
+python operations/revenue_workforce_route_plan.py "$private_route_input" \
+  --expected-sha256 "$retained_input_digest" --output "$private_route_plan"
+```
+
+The report records which pinned build was selected and which approved
+candidates were explicitly unavailable before dispatch. It uses the local
+clock for freshness checking and remains on HOLD. The command observes
+provided metadata and does not contact an adapter. Operators still need
+a separately authenticated grant, trusted time and a qualified runtime
+enforcement path before dispatch. The packet can be reviewed with any
+of the screened worker candidates without introducing a provider SDK.
