@@ -38,6 +38,10 @@ def build_owner_review_export(
         "scope.json": inputs.scope,
         "candidate.txt": inputs.candidate,
     }
+    return _owner_review_archive(request_reference, members)
+
+
+def _owner_review_archive(request_reference: str, members: dict[str, bytes]) -> bytes:
     manifest = canonical({
         "schema": "aevora.first-coding-owner-review-export.v1",
         "company_id": "ai_revenue",

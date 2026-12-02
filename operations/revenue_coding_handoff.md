@@ -79,3 +79,24 @@ digest and the archive in Revenue custody. The export stays on HOLD. It
 retains historical signatures and provides neither a current release
 decision nor independently witnessed production lineage. The candidate
 remains text for review.
+
+## Read the owner checklist
+
+The Revenue owner can turn the private ZIP and its independently retained
+export and receipt digests into a private review checklist. The reader
+verifies the exact canonical archive and handoff, reads members in memory,
+and writes the checklist once with mode 0600. Use a new destination in a
+private mode-0700 directory.
+
+```sh
+python -m revenue_coding_owner_checklist "$owner_review_zip" \
+  --export-sha256 "$independently_retained_export_digest" \
+  --receipt-sha256 "$independently_retained_receipt_digest" \
+  --output "$private_owner_checklist"
+```
+
+The checklist surfaces the proposed quote, scope, checks and pending
+decisions. It stays on HOLD. The receipt attests to historical review and
+the checklist does not recheck live signer status or establish execution
+lineage. Worker execution, customer contact, delivery, billing, spending
+and release remain denied. Keep this checklist in Revenue custody.
