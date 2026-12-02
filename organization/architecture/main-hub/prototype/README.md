@@ -405,3 +405,12 @@ pending owner review, reported zero and unavailable decision data. It also
 shows only the existing allowlisted workforce and recovery reporting fields.
 It does not assign a reviewer, infer approval or staffing, or change the
 original mobile and JSON dashboard views.
+
+Use `--format review-packet-json` to export the versioned redacted council
+projection with the signed receipt window for each available company. To
+check an operator-retained owner-private export, use the same company
+profiles and `--check-review-packet /private/current-review.json`. The
+check reads current retained evidence again and returns only per-company
+`MATCHED`, `CHANGED`, or `UNAVAILABLE`. A match means the current redacted
+review and receipt window agree. The packet is not a signed receipt, an
+approval record, or a substitute for current evidence.

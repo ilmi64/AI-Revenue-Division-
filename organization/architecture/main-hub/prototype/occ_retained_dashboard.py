@@ -15,7 +15,7 @@ from occ_mobile_visibility import render_mobile_visibility
 from occ_protected_custody import preflight_protected_custody, read_protected_bytes
 from occ_readonly import VALID_SUBSYSTEM, _strict_object
 from occ_retained_report_files import read_retained_report_files
-from occ_signed_visibility import PublisherTrust, ReceiptJournal
+from occ_signed_visibility import PublisherTrust, ReceiptJournal, _parse_timestamp, _timestamp
 
 
 _COMPANIES = ("ai_revenue", "trading_technology")
@@ -146,23 +146,91 @@ def project_governance_review(report):
         }
     return {"mode": "offline_read_only", "operational_claim": False, "companies": review}
 
+
+_REVIEW_PACKET_VERSION = "occ-executive-review-v1"
+
+
+def _packet_receipt_window(value):
+    if not isinstance(value, dict) or set(value) != {"issued_at_utc", "expires_at_utc"}:
+        return None
+    try:
+        issued, expires = (_parse_timestamp(value[field]) for field in ("issued_at_utc", "expires_at_utc"))
+    except (TypeError, ValueError):
+        return None
+    if issued >= expires or value != {"issued_at_utc": _timestamp(issued), "expires_at_utc": _timestamp(expires)}:
+        return None
+    return dict(value)
+
+
+def build_review_packet(report):
+    """Export the verified redacted review against its signed receipt window."""
+    review = project_governance_review(report)
+    companies = {}
+    for company in _COMPANIES:
+        item = review["companies"][company]
+        receipt_window = _packet_receipt_window(
+            _mapping(report["companies"][company]).get("verified_receipt_window"),
+        )
+        if item["retained_report"] != "VERIFIED" or receipt_window is None:
+            companies[company] = {"status": "UNAVAILABLE"}
+            continue
+        companies[company] = {"status": "REPORTED", "receipt_window": receipt_window,
+                              "review": item}
+    return {"packet_version": _REVIEW_PACKET_VERSION, "mode": "offline_read_only",
+            "operational_claim": False, "companies": companies}
+
+
+def compare_review_packet(packet, current_report):
+    """Compare the portable redaction to current verified inputs, lane by lane."""
+    if (
+        not isinstance(packet, dict) or set(packet) != {"packet_version", "mode", "operational_claim", "companies"}
+        or packet["packet_version"] != _REVIEW_PACKET_VERSION or packet["mode"] != "offline_read_only"
+        or packet["operational_claim"] is not False or set(_mapping(packet["companies"])) != set(_COMPANIES)
+    ):
+        raise ValueError("unsupported scoped executive review packet")
+    current = build_review_packet(current_report)
+    companies = {}
+    for company, item in current["companies"].items():
+        if item["status"] == "UNAVAILABLE":
+            status = "UNAVAILABLE"
+        else:
+            # Compare JSON representations to distinguish booleans from counts.
+            status = "MATCHED" if json.dumps(item, sort_keys=True) == json.dumps(
+                packet["companies"][company], sort_keys=True,
+            ) else "CHANGED"
+        companies[company] = {"status": status}
+    return {"packet_version": _REVIEW_PACKET_VERSION, "mode": "offline_read_only",
+            "operational_claim": False, "companies": companies}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--aevora-profile", type=Path)
     parser.add_argument("--trading-profile", type=Path)
-    parser.add_argument("--format", choices=("json", "mobile-html", "review-json"), default="mobile-html")
+    parser.add_argument("--format", choices=("json", "mobile-html", "review-json", "review-packet-json"))
+    parser.add_argument("--check-review-packet", type=Path)
     args = parser.parse_args()
     if args.aevora_profile is None and args.trading_profile is None:
         parser.error("supply at least one company profile")
+    if args.format is not None and args.check_review_packet is not None:
+        parser.error("choose a display format or a review packet check")
     now = datetime.now(timezone.utc)
     report = review_retained_dashboard(aevora_profile=args.aevora_profile,
                                        trading_profile=args.trading_profile, now=now)
-    if args.format == "mobile-html":
+    if args.check_review_packet is not None:
+        try:
+            raw = read_protected_bytes(args.check_review_packet, os.geteuid(), maximum_bytes=_MAX_PROFILE_BYTES)
+            packet = json.loads(raw.decode("utf-8"), object_pairs_hook=_strict_object)
+            report = compare_review_packet(packet, report)
+        except (OSError, RecursionError, TypeError, ValueError):
+            parser.error("protected review packet is unavailable or invalid")
+    elif args.format in (None, "mobile-html"):
         print(render_mobile_visibility(report, assessed_at=now))
-    else:
-        if args.format == "review-json":
-            report = project_governance_review(report)
-        print(json.dumps(report, indent=2, sort_keys=True))
+        return
+    elif args.format == "review-json":
+        report = project_governance_review(report)
+    elif args.format == "review-packet-json":
+        report = build_review_packet(report)
+    print(json.dumps(report, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
