@@ -178,3 +178,41 @@ provided metadata and does not contact an adapter. Operators still need
 a separately authenticated grant, trusted time and a qualified runtime
 enforcement path before dispatch. The packet can be reviewed with any
 of the screened worker candidates without introducing a provider SDK.
+
+### Authenticated parent grants and route health
+
+For the existing local operator command's authenticated path, add the
+separately retained authority file and digest:
+
+```sh
+python operations/revenue_workforce_route_plan.py "$signed_route_envelope" \
+  --expected-sha256 "$retained_envelope_digest" \
+  --authority "$private_current_authority" --authority-sha256 "$retained_authority_digest" \
+  --output "$private_route_plan"
+```
+
+The independent identity/policy owner provisions current authority with
+schema `aevora.current-workforce-route-authority.v1`, exact company
+scope, epoch, validity window and role-specific public keys. Two distinct
+principals supply evidence. A `workforce_parent_route` signer binds the
+parent task, exact child scope, policy revision, approved build order and
+grant interval. A `workforce_route_health` signer binds the complete
+observation snapshot to that exact delegation. Use
+`parent_route_payload` and `route_health_payload` for signing bytes.
+Both signatures, current authority, zero spend, role/tool inheritance,
+company/recipient, classification and expiry have to verify. The
+envelope schema is `aevora.authenticated-workforce-route.v1`. It contains
+the parent object, trust epoch, both proof objects and the existing
+offline route input. The independent operator owns current authority
+and retained pins. This file interface does not administer key custody.
+
+The decision invokes the existing selection logic. A valid and current
+observation of unavailability can select the next pinned route before
+dispatch. Invalid or missing evidence returns a refusal. The private plan
+also supplies a small company-scoped `council_review` projection that
+omits task, build and key identifiers and denies release. It is an input
+for Council review under the existing company publisher boundary. No
+automatic publication, request execution, launch decision, native adapter
+call or post-dispatch retry follows from selection. The unsigned local
+CLI remains available for fixture review and cannot produce authenticated
+Council evidence.

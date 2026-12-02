@@ -11,6 +11,7 @@ from evidence_verifier import VerificationBlocked
 from revenue_coding_review_packet import _unique_keys, _write_owner_private
 from revenue_coding_scope_evidence import _read_regular
 from revenue_fixture_dispatch import canonical
+from revenue_workforce_route_authority import read_route_authority, verify_workforce_route_envelope
 from revenue_workforce_routing import RouteGrant, RouteHealth, RoutePin, RouteScope, select_offline_route
 
 
@@ -80,17 +81,47 @@ def build_route_plan(raw: bytes, *, expected_sha256: str, now_epoch: int) -> byt
     }) + b"\n"
 
 
+def build_authenticated_route_plan(raw, *, expected_sha256, trust, now_epoch):
+    route, parent, epoch = verify_workforce_route_envelope(
+        raw, expected_sha256=expected_sha256, trust=trust, now_epoch=now_epoch,
+    )
+    plan = json.loads(build_route_plan(route, expected_sha256=sha256(route).hexdigest(), now_epoch=now_epoch))
+    plan.update({
+        "schema": "aevora.authenticated-workforce-route-plan.v1",
+        "authority_envelope_sha256": expected_sha256,
+        "parent_task_id": parent["parent_task_id"],
+        "policy_revision": parent["policy_revision"],
+        "trust_epoch": epoch,
+        "council_review": {
+            "company_id": parent["company_id"], "authenticated_route_evidence": True,
+            "pre_dispatch_fallback_used": bool(plan["unavailable_before_dispatch"]),
+            "operational_claim": False, "release_authorized": False,
+        },
+    })
+    return canonical(plan) + b"\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("private_input", type=Path)
     parser.add_argument("--expected-sha256", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--authority", type=Path, help="independently retained private current authority")
+    parser.add_argument("--authority-sha256", help="the separately retained digest of current authority")
     args = parser.parse_args()
+    if (args.authority is None) != (args.authority_sha256 is None):
+        parser.error("supply the current authority and its retained digest together")
     try:
-        plan = build_route_plan(
-            _read_regular(args.private_input, limit=_MAX_INPUT, owner_private=True),
-            expected_sha256=args.expected_sha256, now_epoch=int(time.time()),
-        )
+        raw = _read_regular(args.private_input, limit=_MAX_INPUT, owner_private=True)
+        options = {"expected_sha256": args.expected_sha256, "now_epoch": int(time.time())}
+        if args.authority is None:
+            plan = build_route_plan(raw, **options)
+        else:
+            trust = read_route_authority(
+                _read_regular(args.authority, limit=_MAX_INPUT, owner_private=True),
+                expected_sha256=args.authority_sha256,
+            )
+            plan = build_authenticated_route_plan(raw, trust=trust, **options)
         _write_owner_private(args.output, plan)
     except (OSError, ValueError, RecursionError, VerificationBlocked) as error:
         parser.exit(2, f"Offline workforce route plan refused: {error}\n")
