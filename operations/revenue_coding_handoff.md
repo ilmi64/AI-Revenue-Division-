@@ -52,3 +52,30 @@ Ed25519 backend and synthetic test keys only:
 python -m unittest -v test_revenue_coding_handoff test_revenue_coding_scope_custody test_review_native_coding_pilot
 python -m unittest discover -v
 ```
+
+## Export the private owner-review packet
+
+Once the company has recorded and independently retained the receipt
+digest, assemble the exact recorded handoff and its original pinned inputs
+into one review packet. Install no worker or inference dependency for this
+step. The command reads the receipt database in SQLite read-only mode and
+rechecks the sealed scope and candidate before writing a deterministic ZIP
+once, with mode 0600. Inputs must be owner-private. Use a fresh destination
+in an owner-private mode-0700 directory.
+
+```sh
+python -m revenue_coding_review_export \
+  --database "$handoff_db" --request-reference "$request_reference" \
+  --receipt-sha256 "$retained_receipt_digest" \
+  --bundle "$sealed_bundle" --bundle-sha256 "$retained_bundle_digest" \
+  --intake "$intake" --intake-sha256 "$retained_intake_digest" \
+  --scope "$scope" --candidate "$candidate" --candidate-sha256 "$retained_candidate_digest" \
+  --output "$owner_review_zip"
+```
+
+The result contains the exact receipt, sealed input archive, scope and
+candidate text and a manifest pinning each member. Keep the printed export
+digest and the archive in Revenue custody. The export stays on HOLD. It
+retains historical signatures and provides neither a current release
+decision nor independently witnessed production lineage. The candidate
+remains text for review.

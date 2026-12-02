@@ -111,12 +111,12 @@ def handoff_payload(authorization: CodingHandoffAuthorization, role: str, key_id
 class CodingHandoffStore:
     """One-shot local custody, with trusted authority provided outside the request."""
 
-    def __init__(self, *, database: Path, authority: RecoveryAuthority | None, clock: Callable[[], int]):
+    def __init__(self, *, database: Path, authority: RecoveryAuthority | None, clock: Callable[[], int] | None = None):
         self._database = database
         self._authority = authority
         self._clock = clock
 
-    def _open(self):
+    def _open(self, *, read_only=False):
         parent, database = self._database.parent.lstat(), self._database.lstat()
         if (
             not stat.S_ISDIR(parent.st_mode) or stat.S_IMODE(parent.st_mode) != 0o700
@@ -124,10 +124,11 @@ class CodingHandoffStore:
             or database.st_nlink != 1 or parent.st_uid != os.getuid() or database.st_uid != os.getuid()
         ):
             raise VerificationBlocked("coding_handoff_store_not_private")
-        return sqlite3.connect(self._database.resolve().as_uri() + "?mode=rw", uri=True, timeout=1)
+        mode = "ro" if read_only else "rw"
+        return sqlite3.connect(self._database.resolve().as_uri() + f"?mode={mode}", uri=True, timeout=1)
 
     def record(self, inputs: CodingHandoffInputs, authorization: CodingHandoffAuthorization) -> bytes:
-        if self._authority is None:
+        if self._authority is None or self._clock is None:
             raise VerificationBlocked("coding_handoff_authority_unavailable")
         claim, handoff = _prepare(inputs)
         if (
@@ -224,7 +225,7 @@ class CodingHandoffStore:
     def private_record(self, request_reference: str) -> bytes:
         """Return intact historical evidence for the company-local operator."""
         try:
-            with closing(self._open()) as db:
+            with closing(self._open(read_only=True)) as db:
                 company = db.execute("SELECT company_id FROM coding_handoff_clock").fetchall()
                 record = db.execute(
                     "SELECT evidence, evidence_sha256 FROM coding_handoff_receipt WHERE request_reference=?",
