@@ -12,10 +12,10 @@ from occ_decision_records import project_decision_counts
 from occ_divisional_telemetry import RESOURCE_STATUSES
 from occ_durable_receipt_anchor import DurableReceiptAnchor
 from occ_mobile_visibility import render_mobile_visibility
-from occ_protected_custody import preflight_protected_custody, read_protected_bytes
+from occ_protected_custody import preflight_protected_custody, protected_custody_file_state, read_protected_bytes
 from occ_readonly import VALID_SUBSYSTEM, _strict_object
 from occ_retained_report_files import read_retained_report_files
-from occ_signed_visibility import PublisherTrust, ReceiptJournal, _parse_timestamp, _timestamp
+from occ_signed_visibility import PublisherTrust, ReceiptJournal, _MAX_WIRE, _parse_timestamp, _timestamp
 
 
 _COMPANIES = ("ai_revenue", "trading_technology")
@@ -32,7 +32,7 @@ def _hex(value, size):
     return bytes.fromhex(value)
 
 
-def _read_profile(path, company, now):
+def _load_profile(path, company):
     raw = read_protected_bytes(path, os.geteuid(), maximum_bytes=_MAX_PROFILE_BYTES)
     profile = json.loads(raw.decode("utf-8"), object_pairs_hook=_strict_object)
     if not isinstance(profile, dict) or set(profile) != _PROFILE_FIELDS or profile["company_id"] != company:
@@ -59,6 +59,11 @@ def _read_profile(path, company, now):
     })
     authority = DurableReceiptAnchor(authority_path, {company: custodian}, {company: pin})
     journal = ReceiptJournal(journal_path, company, authority)
+    return wire_path, owners, trust, journal, pin
+
+
+def _read_profile(path, company, now):
+    wire_path, owners, trust, journal, pin = _load_profile(path, company)
     preflight_protected_custody(journal, trust=trust, now=now, expected_enrollment=pin,
                                journal_uid=owners["journal"], authority_uid=owners["authority"])
     return wire_path, owners["wire"], trust, journal, pin
@@ -93,6 +98,38 @@ def review_retained_dashboard(*, aevora_profile=None, trading_profile=None, now=
         report["companies"][company] = {"input_status": "REJECTED", "authentication": "UNVERIFIED"}
     return report
 
+
+
+def review_recovery_evidence(*, aevora_profile=None, trading_profile=None, now=None):
+    """Identify exact company recovery evidence without acting on it."""
+    now = datetime.now(timezone.utc) if now is None else now
+    if not isinstance(now, datetime) or now.utcoffset() is None or now.utcoffset().total_seconds() != 0:
+        raise ValueError("recovery review requires a UTC clock")
+    companies = {}
+    for company, profile in zip(_COMPANIES, (aevora_profile, trading_profile), strict=True):
+        if profile is None:
+            companies[company] = {"recovery_evidence": "NOT_CONFIGURED"}
+            continue
+        outcome = "UNAVAILABLE"
+        try:
+            path, owners, trust, journal, pin = _load_profile(profile, company)
+            file_owners = {"journal_uid": owners["journal"], "authority_uid": owners["authority"]}
+            before = protected_custody_file_state(journal, **file_owners)
+            scoped = {"trust": trust, "now": now, "expected_enrollment": pin}
+            try:
+                journal.preflight_witnessed_custody(**scoped)
+            except ValueError:
+                wire = read_protected_bytes(path, owners["wire"], maximum_bytes=_MAX_WIRE)
+                journal.pending_repair_checkpoints(wire, **scoped)
+                result = "EXACT_RECEIPT_REQUIRES_WITNESS"
+            else:
+                result = "CHECKPOINTS_ALIGNED"
+            if protected_custody_file_state(journal, **file_owners) == before:
+                outcome = result
+        except (KeyError, OSError, OverflowError, RecursionError, TypeError, ValueError, sqlite3.Error):
+            pass
+        companies[company] = {"recovery_evidence": outcome}
+    return {"mode": "offline_read_only", "operational_claim": False, "companies": companies}
 
 
 def _mapping(value):
@@ -206,7 +243,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--aevora-profile", type=Path)
     parser.add_argument("--trading-profile", type=Path)
-    parser.add_argument("--format", choices=("json", "mobile-html", "review-json", "review-packet-json"))
+    parser.add_argument("--format", choices=("json", "mobile-html", "review-json", "review-packet-json", "recovery-json"))
     parser.add_argument("--check-review-packet", type=Path)
     args = parser.parse_args()
     if args.aevora_profile is None and args.trading_profile is None:
@@ -214,6 +251,11 @@ def main():
     if args.format is not None and args.check_review_packet is not None:
         parser.error("choose a display format or a review packet check")
     now = datetime.now(timezone.utc)
+    if args.format == "recovery-json":
+        recovery = review_recovery_evidence(aevora_profile=args.aevora_profile,
+                                            trading_profile=args.trading_profile, now=now)
+        print(json.dumps(recovery, indent=2, sort_keys=True))
+        return
     report = review_retained_dashboard(aevora_profile=args.aevora_profile,
                                        trading_profile=args.trading_profile, now=now)
     if args.check_review_packet is not None:

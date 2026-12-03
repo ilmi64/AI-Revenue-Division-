@@ -86,20 +86,26 @@ def _protected_state(path, expected_uid):
     return state
 
 
+def protected_custody_file_state(journal, *, journal_uid, authority_uid):
+    """Check quiescent protected files and return their local identities for comparison."""
+    if not isinstance(journal, ReceiptJournal) or not isinstance(journal.anchor, DurableReceiptAnchor):
+        raise ValueError("a durable company custody journal is required")
+    state = (_protected_state(journal.path, journal_uid), _protected_state(journal.anchor.path, authority_uid))
+    (journal_dir, journal_file), (authority_dir, authority_file) = state
+    if journal_dir[0] == authority_dir[0] or journal_file[0] == authority_file[0]:
+        raise ValueError("custody authority and receipt journal need distinct directories and files")
+    return state
+
+
 def preflight_protected_custody(
     journal, *, trust, now, expected_enrollment, journal_uid, authority_uid,
 ):
     """Check protected, quiescent files and aligned enrolled custody, without a write."""
-    if not isinstance(journal, ReceiptJournal) or not isinstance(journal.anchor, DurableReceiptAnchor):
-        raise ValueError("a durable company custody journal is required")
-    paths = ((journal.path, journal_uid), (journal.anchor.path, authority_uid))
-    before = tuple(_protected_state(path, owner) for path, owner in paths)
-    (journal_dir, journal_file), (authority_dir, authority_file) = before
-    if journal_dir[0] == authority_dir[0] or journal_file[0] == authority_file[0]:
-        raise ValueError("custody authority and receipt journal need distinct directories and files")
+    owners = {"journal_uid": journal_uid, "authority_uid": authority_uid}
+    before = protected_custody_file_state(journal, **owners)
     view = journal.preflight_witnessed_custody(
         trust=trust, now=now, expected_enrollment=expected_enrollment,
     )
-    if tuple(_protected_state(path, owner) for path, owner in paths) != before:
+    if protected_custody_file_state(journal, **owners) != before:
         raise ValueError("custody files changed during read-only verification")
     return {**view, "local_file_protection_verified": True}

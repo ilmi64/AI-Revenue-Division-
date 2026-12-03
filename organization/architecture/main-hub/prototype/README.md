@@ -414,3 +414,13 @@ check reads current retained evidence again and returns only per-company
 `MATCHED`, `CHANGED`, or `UNAVAILABLE`. A match means the current redacted
 review and receipt window agree. The packet is not a signed receipt, an
 approval record, or a substitute for current evidence.
+
+Use `--format recovery-json` for a company-scoped read-only custody diagnosis.
+It reports aligned checkpoints, an exact missing receipt that needs a
+custodian witness, an unavailable check, or no configured profile. For a
+pending-recovery diagnosis only, the profile's wire path may point to the
+separately protected original signed candidate. The existing preview checks
+the exact pending receipt and enrollment without exposing its digest.
+Diagnosis neither collects a witness nor repairs, accepts, or displays the
+candidate. The ordinary dashboard remains unavailable for that company until
+custody is aligned and the current report is independently verified.

@@ -335,7 +335,7 @@ class ReceiptJournal:
     def pending_repair_checkpoints(self, wire, *, trust, now, expected_enrollment=None):
         """Read the exact checkpoints and wire digest for a repair witness."""
         claims, _ = _verify(wire, trust, self.company_id, _utc(now), expected_enrollment=expected_enrollment)
-        with closing(self._connect()) as db, db:
+        with closing(self._connect(read_only=True)) as db, db:
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA query_only=ON")
             db.execute("BEGIN")
