@@ -46,3 +46,32 @@ input metadata against its retained digest. It leaves verification of
 inbound authority, source files, signed scope, approved check commands,
 worker identity, independent QA, delivery and billing to the existing
 owner workflow. A model outage has no bearing on this metadata step.
+
+## Review the proposed commercial terms
+
+Before authorizing a worker, prepare a private terms JSON with schema
+`aevora.first-coding-proposed-terms.v1`, `company_id` of `ai_revenue`,
+the same `request_reference` as the intake, a `deliverable` of
+`human_reviewed_patch_proposal_with_test_evidence`, an
+`acceptance_criteria` object with one short expected outcome per
+intake check label, and a nonempty `exclusions` list. These are
+review descriptions. The tool never interprets them as commands.
+
+Set the proposed intake's `scope_sha256` to the exact proposed terms
+digest. The owner retains both digests independently. From `operations`
+use a new destination inside the private mode-0700 review directory.
+
+```sh
+python -m revenue_coding_terms_review --intake "$private_intake" \
+  --terms "$proposed_terms_json" --intake-sha256 "$retained_intake_digest" \
+  --terms-sha256 "$retained_terms_digest" --output "$private_terms_review"
+```
+
+Use the result to compare the scoped files, declared revision, fixed
+CAD quote, zero upfront cost, expected outcomes and exclusions. It
+remains on HOLD in Revenue custody. Before work, the owner must
+authenticate inbound authority and signed scope, verify the approved
+revision and inputs, and approve the exact worker and check commands.
+When signed scope bytes change, rebuild and independently retain the
+new intake and scope digests. The proposed terms packet grants no
+external or execution authority.
