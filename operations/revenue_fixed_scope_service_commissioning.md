@@ -75,3 +75,12 @@ revision and inputs, and approve the exact worker and check commands.
 When signed scope bytes change, rebuild and independently retain the
 new intake and scope digests. The proposed terms packet grants no
 external or execution authority.
+
+For the sealed-input workforce rehearsal, use
+`aevora.first-coding-proposed-terms.v2` with `scope_sha256` in the terms
+document and pass `--scope "$synthetic_scope_declaration"`. Keep the exact
+scope declaration digest in the intake. Retain the separate exact terms
+digest for `--terms-sha256`. The same intake and declaration can now go to
+the existing sealed-input route plan. Both reports stay on HOLD. This
+option verifies the existing synthetic scope shape and leaves real scope
+signoff and worker qualification with the existing owners.

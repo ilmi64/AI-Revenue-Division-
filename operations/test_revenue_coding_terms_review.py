@@ -9,6 +9,7 @@ import unittest
 from revenue_coding_terms_review import build_coding_terms_review
 from synthetic_delivery_rehearsal import _sha
 from test_revenue_coding_review_packet import fixture
+import test_revenue_sealed_workforce_plan as workforce_fixtures
 
 
 def terms_fixture():
@@ -35,6 +36,42 @@ def review(intake, terms):
 
 
 class CodingTermsReviewTests(unittest.TestCase):
+    @unittest.skipIf(workforce_fixtures.route_fixtures.Ed25519PrivateKey is None, "Ed25519 fixture unavailable")
+    def test_separate_terms_and_authenticated_workforce_can_share_exact_synthetic_intake(self):
+        fixture_case = workforce_fixtures.SealedWorkforcePlanTests()
+        fixture_case.setUp()
+        self.addCleanup(fixture_case.doCleanups)
+        inputs = fixture_case.inputs
+        intake = json.loads(inputs.intake)
+        document = {
+            **terms_fixture(), "schema": "aevora.first-coding-proposed-terms.v2",
+            "request_reference": intake["request_reference"], "scope_sha256": _sha(inputs.scope),
+            "acceptance_criteria": {check: "Synthetic review has a recorded expected outcome."
+                                    for check in intake["checks"]},
+        }
+        terms = json.dumps(document).encode()
+
+        def build(record, scope):
+            return json.loads(build_coding_terms_review(
+                inputs.intake, record, expected_intake_sha256=_sha(inputs.intake),
+                expected_terms_sha256=_sha(record), scope=scope,
+            ))
+
+        review = build(terms, inputs.scope)
+        envelope, authority = fixture_case.envelope()
+        plan = fixture_case.plan(envelope, authority, inputs)
+        self.assertEqual(review["intake_sha256"], plan["sealed_worker_input"]["intake_sha256"])
+        self.assertEqual(review["synthetic_scope_sha256"], plan["sealed_worker_input"]["scope_sha256"])
+        self.assertEqual((review["status"], plan["status"]), ("HOLD", "HOLD"))
+        self.assertFalse(review["worker_execution_authorized"])
+        self.assertFalse(plan["execution_authorized"])
+        for changed in (None, inputs.scope + b" "):
+            with self.subTest(scope=changed), self.assertRaisesRegex(ValueError, "scope declaration"):
+                build(terms, changed)
+        wrong = json.dumps({**document, "scope_sha256": "0" * 64}).encode()
+        with self.assertRaisesRegex(ValueError, "different intake scope"):
+            build(wrong, inputs.scope)
+
     def test_operator_receives_exact_scope_quote_and_criteria_with_approval_pending(self):
         intake, terms = materials(terms_fixture())
         result = json.loads(review(intake, terms))

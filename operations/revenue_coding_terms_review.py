@@ -7,7 +7,7 @@ from pathlib import Path
 from revenue_coding_review_packet import (
     _MAX_BYTES, _unique_keys, _write_owner_private, prepare_coding_review_packet,
 )
-from revenue_coding_scope_evidence import _read_regular
+from revenue_coding_scope_evidence import _prepare_scope, _read_regular
 from revenue_fixture_dispatch import canonical
 from synthetic_delivery_rehearsal import _sha
 
@@ -25,6 +25,7 @@ def _plain_text(value):
 
 def build_coding_terms_review(
     intake: bytes, terms: bytes, *, expected_intake_sha256: str, expected_terms_sha256: str,
+    scope: bytes | None = None,
 ) -> bytes:
     """Build the private operator checklist for proposed terms, with approvals pending."""
     intake_packet = json.loads(prepare_coding_review_packet(
@@ -33,17 +34,29 @@ def build_coding_terms_review(
     request = intake_packet["intake"]
     if (
         type(terms) is not bytes or not 0 < len(terms) <= _MAX_BYTES
-        or _sha(terms) != expected_terms_sha256 or expected_terms_sha256 != request["scope_sha256"]
+        or _sha(terms) != expected_terms_sha256
     ):
-        raise ValueError("coding terms differ from the retained and intake scope digests")
+        raise ValueError("coding terms differ from the retained digest")
     try:
         document = json.loads(terms.decode("utf-8"), object_pairs_hook=_unique_keys)
     except (UnicodeError, RecursionError) as error:
         raise ValueError("coding terms encoding invalid") from error
+    if type(document) is not dict:
+        raise ValueError("coding terms must be an object")
+    schema = document.get("schema")
+    scope_evidence = {}
+    if schema == "aevora.first-coding-proposed-terms.v1" and set(document) == _FIELDS:
+        if scope is not None or expected_terms_sha256 != request["scope_sha256"]:
+            raise ValueError("coding terms differ from the retained and intake scope digests")
+    elif schema == "aevora.first-coding-proposed-terms.v2" and set(document) == _FIELDS | {"scope_sha256"}:
+        if document["scope_sha256"] != request["scope_sha256"]:
+            raise ValueError("coding terms refer to a different intake scope")
+        _prepare_scope(intake, scope, expected_intake_sha256=expected_intake_sha256)
+        scope_evidence["synthetic_scope_sha256"] = request["scope_sha256"]
+    else:
+        raise ValueError("unsupported coding terms schema or fields")
     if (
-        type(document) is not dict or set(document) != _FIELDS
-        or document["schema"] != "aevora.first-coding-proposed-terms.v1"
-        or document["company_id"] != request["company_id"]
+        document["company_id"] != request["company_id"]
         or document["request_reference"] != request["request_reference"]
         or document["deliverable"] != "human_reviewed_patch_proposal_with_test_evidence"
     ):
@@ -69,6 +82,7 @@ def build_coding_terms_review(
         "status": "HOLD",
         "intake_sha256": expected_intake_sha256,
         "terms_sha256": expected_terms_sha256,
+        **scope_evidence,
         "declared_source_revision": request["source_revision"],
         "proposed_quote_cad_cents": request["quote_cad_cents"],
         "upfront_cost_cad_cents": request["upfront_cost_cad_cents"],
@@ -92,6 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--intake", type=Path, required=True)
     parser.add_argument("--terms", type=Path, required=True)
+    parser.add_argument("--scope", type=Path, help="exact separate synthetic scope declaration for v2 terms")
     parser.add_argument("--intake-sha256", required=True)
     parser.add_argument("--terms-sha256", required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -102,6 +117,7 @@ def main():
             _read_regular(args.terms, limit=_MAX_BYTES, owner_private=True),
             expected_intake_sha256=args.intake_sha256,
             expected_terms_sha256=args.terms_sha256,
+            scope=_read_regular(args.scope, limit=_MAX_BYTES, owner_private=True) if args.scope else None,
         )
         _write_owner_private(args.output, review)
     except (OSError, ValueError):
