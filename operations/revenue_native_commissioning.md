@@ -216,3 +216,21 @@ automatic publication, request execution, launch decision, native adapter
 call or post-dispatch retry follows from selection. The unsigned local
 CLI remains available for fixture review and cannot produce authenticated
 Council evidence.
+
+### Bind a worker plan to the existing sealed coding inputs
+
+Use version `aevora.authenticated-workforce-route.v2` when a parent task
+nominates a specific sealed coding fixture. Put `sealed_input` on the
+signed parent with the exact `request_reference`, `bundle_sha256`,
+`intake_sha256` and `scope_sha256`. The parent and observation proofs
+continue to cover the existing task and preferred build order. The new
+input-bound path requires the existing synthetic classification.
+
+Pass the three private inputs to the same authenticated route command
+with `--sealed-input "$sealed_zip" --intake "$intake" --scope "$scope"`.
+The planner compares the exact binding against the existing sealed
+custody verifier without extraction and refuses missing or substituted
+inputs. A v1 envelope has no signed input binding. The resulting plan
+remains HOLD with execution denied. Retain the plan and the exact sealed
+bytes in company custody for a future approved qualified worker handoff.
+The Council projection exposes no archive, digest or request identity.

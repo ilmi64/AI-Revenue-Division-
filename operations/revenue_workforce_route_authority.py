@@ -97,12 +97,22 @@ def verify_workforce_route_envelope(
     packet = _shape(_exact(raw, expected_sha256), (
         "schema", "trust_epoch", "parent", "parent_signature", "health_signature", "route_input",
     ))
-    if packet["schema"] != "aevora.authenticated-workforce-route.v1":
+    schema = packet["schema"]
+    if schema not in ("aevora.authenticated-workforce-route.v1", "aevora.authenticated-workforce-route.v2"):
         raise VerificationBlocked("workforce_route_envelope_schema_invalid")
-    parent = _shape(packet["parent"], (
+    input_bound = schema == "aevora.authenticated-workforce-route.v2"
+    parent_fields = (
         "company_id", "recipient_scope", "parent_task_id", "classification", "allowed_tools",
         "allowed_child_roles", "starts_at", "expires_at", "cost_cad_cents", "policy_revision",
-    ))
+    )
+    parent = _shape(packet["parent"], (*parent_fields, "sealed_input") if input_bound else parent_fields)
+    if input_bound:
+        sealed = _shape(parent["sealed_input"], ("request_reference", "bundle_sha256", "intake_sha256", "scope_sha256"))
+        if (
+            parent["classification"] != "SYNTHETIC_FIXTURE_ONLY" or not _token(sealed["request_reference"])
+            or not all(_token(sealed[field], _PIN) for field in ("bundle_sha256", "intake_sha256", "scope_sha256"))
+        ):
+            raise VerificationBlocked("workforce_route_sealed_scope_invalid")
     route = _shape(packet["route_input"], ("schema", "scope", "grant", "health"))
     scope = _shape(route["scope"], (
         "company_id", "recipient_scope", "task_id", "role_id", "classification", "allowed_tools",
